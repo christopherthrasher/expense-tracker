@@ -1,0 +1,51 @@
+name: CI Pipeline
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: expense_tracker_test
+          POSTGRES_USER: expense
+          POSTGRES_PASSWORD: testpassword
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U expense -d expense_tracker_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://expense:testpassword@127.0.0.1:5432/expense_tracker_test
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt coverage
+
+      - name: Run unit tests
+        run: coverage run --source=app,expense_service,database -m unittest discover -s tests/unit -v
+
+      - name: Check coverage
+        run: coverage report -m --fail-under=75
+
+      - name: Run integration tests
+        run: python -m unittest discover -s tests/integration -v
+
+      - name: Build Docker image
+        run: docker build -t expense-tracker .
