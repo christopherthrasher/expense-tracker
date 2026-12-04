@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Expense Tracker</title>
+
+    <style>
+        body {
+            font: 16px system-ui;
+            max-width: 850px;
+            margin: 40px auto;
+            padding: 0 16px;
+        }
+
+        form {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        input, button {
+            font: inherit;
+            padding: 8px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+
+        td, th {
+            text-align: left;
+            padding: 10px;
+            border-bottom: 1px solid #ddd;
+        }
+
+        #error {
+            color: #a00;
+        }
+
+        label {
+            display: grid;
+            gap: 4px;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>Expense Tracker</h1>
+
+    <form id="expense">
+        <label>
+            Amount
+            <input name="amount" type="number" min="0.01" step="0.01" required>
+        </label>
+
+        <label>
+            Category
+            <input name="category" required>
+        </label>
+
+        <label>
+            Date
+            <input name="date" type="date" required>
+        </label>
+
+        <label>
+            Description
+            <input name="description" required>
+        </label>
+
+        <button id="save">Add expense</button>
+        <button type="button" id="cancel">Cancel edit</button>
+    </form>
+
+    <p id="error" role="alert"></p>
+
+    <label>
+        Filter by category
+        <input id="filter" placeholder="All categories">
+    </label>
+
+    <h2>Total: $<span id="total">0.00</span></h2>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Amount</th>
+                <th>Category</th>
+                <th>Date</th>
+                <th>Description</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+
+        <tbody id="rows"></tbody>
+    </table>
+
+    <script>
+        const form = document.querySelector('#expense');
+        const error = document.querySelector('#error');
+        const filter = document.querySelector('#filter');
+
+        let editing = null;
+
+        async function api(url, options) {
+            const r = await fetch(url, options);
+            const data = await r.json();
+
+            if (!r.ok) {
+                throw Error(data.error || 'Request failed');
+            }
+
+            return data;
+        }
+
+        async function run(fn) {
+            try {
+                error.textContent = '';
+                await fn();
+            } catch (e) {
+                error.textContent = e.message;
+            }
+        }
+
+        function reset() {
+            editing = null;
+            form.reset();
+            document.querySelector('#save').textContent = 'Add expense';
+        }
+
+        async function load() {
+            const data = await api('/expenses?category=' + encodeURIComponent(filter.value));
+
+            document.querySelector('#total').textContent = data.total;
+
+            const rows = document.querySelector('#rows');
+            rows.replaceChildren();
+
+            for (const item of data.expenses) {
+                const tr = rows.insertRow();
+
+                for (const key of ['amount', 'category', 'date', 'description']) {
+                    tr.insertCell().textContent = key === 'date' ? new Date(item.date).toISOString().slice(0, 10) : item[key];
+                }
+
+                const actions = tr.insertCell();
+
+                for (const label of ['Edit', 'Delete']) {
+                    const b = document.createElement('button');
+                    b.textContent = label;
+
+                    b.onclick = () => run(async () => {
+                        if (label === 'Edit') {
+                            editing = item.id;
+
+                            for (const key of ['amount', 'category', 'date', 'description']) {
+                                form.elements[key].value = key === 'date' ? new Date(item.date).toISOString().slice(0, 10) : item[key];
+                            }
+
+                            document.querySelector('#save').textContent = 'Save changes';
+                        } else {
+                            await api('/expenses/' + item.id, {method: 'DELETE'});
+
+                            if (editing === item.id) {
+                                reset();
+                            }
+
+                            await load();
+                        }
+                    });
+
+                    actions.append(b);
+                }
+            }
+        }
+
+        form.onsubmit = e => {
+            e.preventDefault();
+
+            run(async () => {
+                await api(
+                    editing === null ? '/expenses' : '/expenses/' + editing,
+                    {
+                        method: editing === null ? 'POST' : 'PUT',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify(
+                            Object.fromEntries(new FormData(form))
+                        )
+                    }
+                );
+
+                reset();
+                await load();
+            });
+        };
+
+        document.querySelector('#cancel').onclick = reset;
+        filter.onchange = () => run(load);
+
+        run(load);
+    </script>
+</body>
+</html>
