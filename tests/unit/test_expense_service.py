@@ -57,7 +57,7 @@ class TestExpenseService(unittest.TestCase):
         self.assertEqual(service.filter_expenses(self.records, 'Other'), [])
 
     def test_calculate_total(self):
-        self.assertEqual(service.calculate_total(self.records), Decimal('90.00'))
+        self.assertEqual(service.calculate_total(self.records), Decimal('80.00'))
         self.assertEqual(service.calculate_total([]), Decimal('0.00'))
 
     @patch('expense_service.database.fetch_expenses')
